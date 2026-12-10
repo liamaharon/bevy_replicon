@@ -556,8 +556,11 @@ fn collect_removals(
                 let hidden_lifetime = visibility
                     .get(entity)
                     .hidden_component_lifetime(&filter_registry, component_index);
-                if hidden_lifetime.is_some() {
-                    // Ignore hidden entities.
+                // Ignore hidden entities, except a component the client still
+                // has that loses `WhileVisible` visibility on this tick: it's
+                // gone either way, and the lost-visibility pass below can't
+                // write it, as the entity's archetype no longer has it.
+                if hidden_lifetime.is_some_and(|lifetime| lifetime != ScopeLifetime::WhileVisible) {
                     continue;
                 }
 

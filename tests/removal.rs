@@ -894,6 +894,63 @@ fn visibility_lose() {
     );
 }
 
+#[test]
+fn removal_with_visibility_lose() {
+    let mut server_app = App::new();
+    let mut client_app = App::new();
+    for app in [&mut server_app, &mut client_app] {
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            RepliconPlugins.set(ServerPlugin::new(PostUpdate)),
+        ))
+        .replicate::<A>()
+        .add_visibility_filter::<ComponentVisibility>()
+        .finish();
+    }
+
+    server_app.connect_client(&mut client_app);
+
+    let client = **client_app.world().resource::<TestClientEntity>();
+    server_app
+        .world_mut()
+        .entity_mut(client)
+        .insert(ComponentVisibility);
+
+    let server_entity = server_app
+        .world_mut()
+        .spawn((Replicated, A, ComponentVisibility))
+        .id();
+
+    server_app.update();
+    server_app.exchange_with_client(&mut client_app);
+    client_app.update();
+    server_app.exchange_with_client(&mut client_app);
+
+    let mut components = client_app.world_mut().query::<&A>();
+    assert_eq!(components.iter(client_app.world()).len(), 1);
+
+    // The component goes and the client loses sight of it on the same tick.
+    server_app
+        .world_mut()
+        .entity_mut(server_entity)
+        .remove::<A>();
+    server_app
+        .world_mut()
+        .entity_mut(client)
+        .remove::<ComponentVisibility>();
+
+    server_app.update();
+    server_app.exchange_with_client(&mut client_app);
+    client_app.update();
+
+    assert_eq!(
+        components.iter(client_app.world()).len(),
+        0,
+        "client should receive the removal once"
+    );
+}
+
 #[derive(Component, Deserialize, Serialize)]
 #[require(Required)]
 struct A;
